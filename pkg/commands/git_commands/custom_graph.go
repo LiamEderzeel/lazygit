@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -16,27 +17,49 @@ import (
 
 const customGraphTimeout = 5 * time.Second
 
+// CustomGraphRequest says what git.log.graphCmd is asked for.
+type CustomGraphRequest struct {
+	// The commit that is selected, for commands that highlight it
+	SelectedHash string
+	// For updates: the selection that the lines on display were made for, so
+	// that the command can also return the rows that are not highlighted anymore
+	DisplayedHash string
+	// Whether lines are on display already. Then the command may return only
+	// the rows that changed.
+	Update bool
+}
+
+// CustomGraph is what git.log.graphCmd printed: a line for every commit, or
+// only for the rows that changed (see updateMarker).
+type CustomGraph struct {
+	Lines []string
+	Rows  map[int]string
+}
+
+// A command that gets LAZYGIT_GRAPH_UPDATE may print this as its first line,
+// followed by "<row>\t<line>" for each row that changed. A command that doesn't
+// know about updates just prints all the lines.
+const updateMarker = "#update"
+
 // LoadCustomGraph runs git.log.graphCmd and stores the line it prints for each
 // commit in Commit.CustomGraph. If it fails, the commits are left untouched so
 // that the built-in graph is shown.
 func (self *CommitLoader) LoadCustomGraph(commits []*models.Commit) error {
-	lines, err := self.GetCustomGraph(commits, "")
+	graph, err := self.GetCustomGraph(commits, CustomGraphRequest{})
 	if err != nil {
 		return err
 	}
-	ApplyCustomGraph(commits, lines)
+	ApplyCustomGraph(commits, graph)
 	return nil
 }
 
-// GetCustomGraph runs git.log.graphCmd and returns the line it prints for each
-// commit that isn't a rebase todo, without touching the commits, so that it can
-// run on a worker while the commits are being displayed. The selected commit's
-// hash is passed in LAZYGIT_SELECTED_COMMIT, for commands that highlight it.
-// It returns nil when no command is configured.
-func (self *CommitLoader) GetCustomGraph(commits []*models.Commit, selectedHash string) ([]string, error) {
-	lines, err := self.runCustomGraphCmd(commits, selectedHash)
+// GetCustomGraph runs git.log.graphCmd without touching the commits, so that it
+// can run on a worker while they are being displayed. It returns nil when no
+// command is configured.
+func (self *CommitLoader) GetCustomGraph(commits []*models.Commit, request CustomGraphRequest) (*CustomGraph, error) {
+	graph, err := self.runCustomGraphCmd(commits, request)
 	if err == nil {
-		return lines, nil
+		return graph, nil
 	}
 
 	msg := "git.log.graphCmd failed: " + err.Error()
@@ -47,12 +70,17 @@ func (self *CommitLoader) GetCustomGraph(commits []*models.Commit, selectedHash 
 	return nil, errors.New(firstLine)
 }
 
-// ApplyCustomGraph stores the lines that GetCustomGraph returned in the commits.
-func ApplyCustomGraph(commits []*models.Commit, lines []string) {
-	for i, commit := range realCommits(commits) {
-		if i < len(lines) {
-			commit.SetCustomGraph(&lines[i])
-		}
+// ApplyCustomGraph stores what GetCustomGraph returned in the commits.
+func ApplyCustomGraph(commits []*models.Commit, graph *CustomGraph) {
+	if graph == nil {
+		return
+	}
+	real := realCommits(commits)
+	for i := range graph.Lines {
+		real[i].SetCustomGraph(&graph.Lines[i])
+	}
+	for row, line := range graph.Rows {
+		real[row].SetCustomGraph(lo.ToPtr(line))
 	}
 }
 
@@ -65,7 +93,7 @@ func realCommits(commits []*models.Commit) []*models.Commit {
 	return commits[firstReal:]
 }
 
-func (self *CommitLoader) runCustomGraphCmd(commits []*models.Commit, selectedHash string) ([]string, error) {
+func (self *CommitLoader) runCustomGraphCmd(commits []*models.Commit, request CustomGraphRequest) (*CustomGraph, error) {
 	logConfig := self.UserConfig().Git.Log
 	if logConfig.GraphCmd == "" || logConfig.ShowGraph == "never" {
 		return nil, nil
@@ -78,8 +106,11 @@ func (self *CommitLoader) runCustomGraphCmd(commits []*models.Commit, selectedHa
 
 	cmdObj := self.cmd.NewShell(logConfig.GraphCmd, self.UserConfig().OS.ShellFunctionsFile).
 		SetStdin(customGraphInput(realCommits)).
-		AddEnvVars("LAZYGIT_SELECTED_COMMIT=" + selectedHash).
+		AddEnvVars("LAZYGIT_SELECTED_COMMIT=" + request.SelectedHash).
 		DontLog()
+	if request.Update {
+		cmdObj.AddEnvVars("LAZYGIT_GRAPH_UPDATE=1", "LAZYGIT_PREVIOUS_SELECTED_COMMIT="+request.DisplayedHash)
+	}
 
 	stdout, stderr, err := runWithTimeout(cmdObj.GetCmd(), customGraphTimeout)
 	if err != nil {
@@ -87,10 +118,30 @@ func (self *CommitLoader) runCustomGraphCmd(commits []*models.Commit, selectedHa
 	}
 
 	lines := utils.SplitLines(stdout)
+	if len(lines) > 0 && lines[0] == updateMarker {
+		if !request.Update {
+			return nil, errors.New("printed an update, but the lines are not on display yet")
+		}
+		rows, err := parseGraphRows(lines[1:], len(realCommits))
+		return &CustomGraph{Rows: rows}, err
+	}
 	if len(lines) != len(realCommits) {
 		return nil, fmt.Errorf("printed %d lines for %d commits", len(lines), len(realCommits))
 	}
-	return lines, nil
+	return &CustomGraph{Lines: lines}, nil
+}
+
+func parseGraphRows(lines []string, commitCount int) (map[int]string, error) {
+	rows := make(map[int]string, len(lines))
+	for _, line := range lines {
+		index, graphLine, _ := strings.Cut(line, "\t")
+		row, err := strconv.Atoi(index)
+		if err != nil || row < 0 || row >= commitCount {
+			return nil, fmt.Errorf("invalid row %q in the update; expected a row from 0 to %d, a tab and the line", index, commitCount-1)
+		}
+		rows[row] = graphLine
+	}
+	return rows, nil
 }
 
 // One line per commit: the hash, then the hashes of its parents, then a tab

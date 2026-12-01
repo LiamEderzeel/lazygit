@@ -81,3 +81,94 @@ func TestLoadCustomGraph(t *testing.T) {
 		})
 	}
 }
+
+func TestGetCustomGraphUpdate(t *testing.T) {
+	scenarios := []struct {
+		name        string
+		graphCmd    string
+		update      bool
+		expected    *CustomGraph
+		expectedErr string
+	}{
+		{
+			name:     "only the listed rows",
+			graphCmd: `printf '#update\n1\tB\n0\tA\n'`,
+			update:   true,
+			expected: &CustomGraph{Rows: map[int]string{0: "A", 1: "B"}},
+		},
+		{
+			name:     "no rows changed",
+			graphCmd: `printf '#update\n'`,
+			update:   true,
+			expected: &CustomGraph{Rows: map[int]string{}},
+		},
+		{
+			name:     "a command that doesn't know about updates prints every line",
+			graphCmd: `printf 'A\nB\n'`,
+			update:   true,
+			expected: &CustomGraph{Lines: []string{"A", "B"}},
+		},
+		{
+			name:        "row out of range",
+			graphCmd:    `printf '#update\n2\tC\n'`,
+			update:      true,
+			expectedErr: `invalid row "2" in the update; expected a row from 0 to 1, a tab and the line`,
+		},
+		{
+			name:        "a row that isn't a number",
+			graphCmd:    `printf '#update\nx\tC\n'`,
+			update:      true,
+			expectedErr: `invalid row "x" in the update; expected a row from 0 to 1, a tab and the line`,
+		},
+		{
+			name:        "updates are only for when lines are on display",
+			graphCmd:    `printf '#update\n0\tA\n'`,
+			update:      false,
+			expectedErr: "printed an update, but the lines are not on display yet",
+		},
+		{
+			name:     "the command gets the selection and what is on display",
+			graphCmd: `printf '#update\n0\t%s %s %s\n' "$LAZYGIT_GRAPH_UPDATE" "$LAZYGIT_SELECTED_COMMIT" "$LAZYGIT_PREVIOUS_SELECTED_COMMIT"`,
+			update:   true,
+			expected: &CustomGraph{Rows: map[int]string{0: "1 b2 a1"}},
+		},
+	}
+
+	for _, s := range scenarios {
+		t.Run(s.name, func(t *testing.T) {
+			hashPool := &utils.StringPool{}
+			commits := []*models.Commit{
+				models.NewCommit(hashPool, models.NewCommitOpts{Hash: "a1", Parents: []string{"b2"}}),
+				models.NewCommit(hashPool, models.NewCommitOpts{Hash: "b2"}),
+			}
+			userConfig := config.GetDefaultConfig()
+			userConfig.Git.Log.ShowGraph = "always"
+			userConfig.Git.Log.GraphCmd = s.graphCmd
+			gitCommon := buildGitCommon(commonDeps{userConfig: userConfig})
+			loader := &CommitLoader{Common: gitCommon.Common, cmd: gitCommon.cmd, GitCommon: gitCommon}
+
+			graph, err := loader.GetCustomGraph(commits, CustomGraphRequest{SelectedHash: "b2", DisplayedHash: "a1", Update: s.update})
+
+			if s.expectedErr != "" {
+				assert.EqualError(t, err, s.expectedErr)
+				return
+			}
+			assert.NoError(t, err)
+			assert.Equal(t, s.expected, graph)
+		})
+	}
+}
+
+func TestApplyCustomGraph(t *testing.T) {
+	hashPool := &utils.StringPool{}
+	commits := []*models.Commit{
+		models.NewCommit(hashPool, models.NewCommitOpts{Hash: "a1"}),
+		models.NewCommit(hashPool, models.NewCommitOpts{Hash: "b2"}),
+	}
+
+	ApplyCustomGraph(commits, &CustomGraph{Lines: []string{"A", "B"}})
+	assert.Equal(t, []string{"A", "B"}, lo.Map(commits, func(c *models.Commit, _ int) string { return lo.FromPtr(c.CustomGraph()) }))
+
+	ApplyCustomGraph(commits, &CustomGraph{Rows: map[int]string{1: "B2"}})
+	assert.Equal(t, []string{"A", "B2"}, lo.Map(commits, func(c *models.Commit, _ int) string { return lo.FromPtr(c.CustomGraph()) }))
+}

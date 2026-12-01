@@ -568,10 +568,16 @@ git:
     # If the command fails, takes longer than 5 seconds or prints the wrong number
     # of lines, an error is shown, its details are written to the command log, and
     # the built-in graph is used.
-    # The command runs again shortly after the selected commit changes, with its
-    # hash in the environment variable `LAZYGIT_SELECTED_COMMIT`, so that it can
-    # highlight it. Lazygit doesn't highlight the selected commit in the graph
-    # itself when this is set.
+    # The command runs again when the selected commit changes, with its hash in the
+    # environment variable `LAZYGIT_SELECTED_COMMIT`, so that it can highlight it.
+    # Lazygit doesn't highlight the selected commit in the graph itself when this is
+    # set.
+    # For these runs `LAZYGIT_GRAPH_UPDATE` is set too, and
+    # `LAZYGIT_PREVIOUS_SELECTED_COMMIT` has the commit that the lines on display
+    # were made for. The command may then print `#update` as its first line,
+    # followed by the row number (starting at 0), a tab and the line for each row
+    # that changed, instead of a line for every commit. A command that doesn't know
+    # about this can ignore it and print every line.
     graphCmd: ""
 
   # How branches are sorted in the local branches view.
