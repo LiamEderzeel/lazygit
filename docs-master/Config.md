@@ -578,6 +578,22 @@ git:
     # followed by the row number (starting at 0), a tab and the line for each row
     # that changed, instead of a line for every commit. A command that doesn't know
     # about this can ignore it and print every line.
+    # To make these runs cheap for a long history, the command can be asked for a
+    # slice of it. For a run with the whole list, `LAZYGIT_GRAPH_CHECKPOINTS` has
+    # the number of commits between checkpoints, and the command may print a line
+    # `#state`, a tab, a row, a tab and a token for each of them before the lines of
+    # the graph. The token is whatever the command needs to go on laying out the
+    # graph from that row, without the rows above it; it is one line and can have
+    # tabs in it.
+    # An update then starts with a line `#slice`, a tab, a row, a tab and the token
+    # of the checkpoint at that row, and has only the commits from that row to the
+    # last row that can change, which is where the lines of the selected commit and
+    # of the previous one to their parents end. The command prints `#update` and the
+    # rows that changed, counted from the top of the whole list. It should not
+    # change rows that are outside of the slice. A command that doesn't hand out
+    # checkpoints is sent the whole list, as before. If a command can't make sense
+    # of a token, it can print `#full-list-needed`, and it is sent the whole list
+    # instead, and no slices of that list afterwards.
     graphCmd: ""
 
   # How branches are sorted in the local branches view.

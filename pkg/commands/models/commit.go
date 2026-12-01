@@ -81,6 +81,11 @@ type rareCommitFields struct {
 	// The graph column rendered by git.log.graphCmd; nil when the command isn't
 	// configured or failed.
 	customGraph *string
+
+	// What git.log.graphCmd handed out at the row of this commit, to be sent
+	// back when it is asked for a slice of the list that starts here; empty for
+	// the rows that aren't a checkpoint.
+	customGraphState string
 }
 
 type NewCommitOpts struct {
@@ -166,6 +171,13 @@ func (c *Commit) CustomGraph() *string {
 	return c.rare.customGraph
 }
 
+func (c *Commit) CustomGraphState() string {
+	if c.rare == nil {
+		return ""
+	}
+	return c.rare.customGraphState
+}
+
 func (c *Commit) SetTags(tags []string) {
 	c.updateRare(func(rare *rareCommitFields) { rare.tags = tags })
 }
@@ -184,6 +196,10 @@ func (c *Commit) SetActionFlag(actionFlag string) {
 
 func (c *Commit) SetCustomGraph(customGraph *string) {
 	c.updateRare(func(rare *rareCommitFields) { rare.customGraph = customGraph })
+}
+
+func (c *Commit) SetCustomGraphState(customGraphState string) {
+	c.updateRare(func(rare *rareCommitFields) { rare.customGraphState = customGraphState })
 }
 
 // updateRare replaces the rare fields of the commit with a modified copy, so
