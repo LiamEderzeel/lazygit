@@ -445,7 +445,7 @@ type LogConfig struct {
 	// Lazygit runs it with the commits on stdin, one line per commit: the hash, then the hashes of its parents separated by spaces, then a tab and the author's name.
 	// The command must print exactly one line per commit, in the same order. Colors (ANSI escape codes) are allowed. Lazygit adds one space after the graph, like for the built-in graph.
 	// If the command fails, takes longer than 5 seconds or prints the wrong number of lines, an error is shown, its details are written to the command log, and the built-in graph is used.
-	// The selected commit is not highlighted in the graph when this is set.
+	// The command runs again shortly after the selected commit changes, with its hash in the environment variable `LAZYGIT_SELECTED_COMMIT`, so that it can highlight it. Lazygit doesn't highlight the selected commit in the graph itself when this is set.
 	GraphCmd string `yaml:"graphCmd"`
 }
 

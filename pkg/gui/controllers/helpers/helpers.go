@@ -54,6 +54,7 @@ type Helpers struct {
 	Search            *SearchHelper
 	Worktree          *WorktreeHelper
 	SubCommits        *SubCommitsHelper
+	CustomGraph       *CustomGraphHelper
 }
 
 func NewStubHelpers() *Helpers {
@@ -92,5 +93,6 @@ func NewStubHelpers() *Helpers {
 		Search:            &SearchHelper{},
 		Worktree:          &WorktreeHelper{},
 		SubCommits:        &SubCommitsHelper{},
+		CustomGraph:       &CustomGraphHelper{},
 	}
 }

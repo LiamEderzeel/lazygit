@@ -568,7 +568,10 @@ git:
     # If the command fails, takes longer than 5 seconds or prints the wrong number
     # of lines, an error is shown, its details are written to the command log, and
     # the built-in graph is used.
-    # The selected commit is not highlighted in the graph when this is set.
+    # The command runs again shortly after the selected commit changes, with its
+    # hash in the environment variable `LAZYGIT_SELECTED_COMMIT`, so that it can
+    # highlight it. Lazygit doesn't highlight the selected commit in the graph
+    # itself when this is set.
     graphCmd: ""
 
   # How branches are sorted in the local branches view.

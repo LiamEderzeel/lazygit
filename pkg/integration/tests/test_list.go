@@ -173,6 +173,7 @@ var tests = []*components.IntegrationTest{
 	commit.CustomGraphCmd,
 	commit.CustomGraphCmdDivergence,
 	commit.CustomGraphCmdFailure,
+	commit.CustomGraphCmdSelection,
 	commit.DirectoryDiffWithRenamedFiles,
 	commit.DisableCopyCommitMessageBody,
 	commit.DiscardOldFileChanges,

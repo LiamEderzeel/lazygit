@@ -128,9 +128,10 @@ func (gui *Gui) resetHelpersAndControllers() {
 			modeHelper,
 			appStatusHelper,
 		),
-		Search:     searchHelper,
-		Worktree:   worktreeHelper,
-		SubCommits: helpers.NewSubCommitsHelper(helperCommon, refreshHelper),
+		Search:      searchHelper,
+		Worktree:    worktreeHelper,
+		SubCommits:  helpers.NewSubCommitsHelper(helperCommon, refreshHelper),
+		CustomGraph: helpers.NewCustomGraphHelper(helperCommon, refreshHelper),
 	}
 
 	gui.CustomCommandsClient = custom_commands.NewClient(

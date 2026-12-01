@@ -770,6 +770,8 @@ func (self *LocalCommitsController) GetOnRenderToMain() func() {
 		self.c.Helpers().Diff.WithDiffModeCheck(func() {
 			var task types.UpdateTask
 			commit := self.context().GetSelected()
+			self.c.Helpers().CustomGraph.OnSelectionChanged(
+				self.context(), func() []*models.Commit { return self.c.Model().Commits }, commit)
 			if commit == nil {
 				task = types.NewRenderStringTask(self.c.Tr.NoCommitsThisBranch)
 			} else if commit.Action == todo.UpdateRef {

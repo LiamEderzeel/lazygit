@@ -41,6 +41,8 @@ func (self *SubCommitsController) GetOnRenderToMain() func() {
 	return func() {
 		self.c.Helpers().Diff.WithDiffModeCheck(func() {
 			commit := self.context().GetSelected()
+			self.c.Helpers().CustomGraph.OnSelectionChanged(
+				self.context(), func() []*models.Commit { return self.c.Model().SubCommits }, commit)
 			var task types.UpdateTask
 			if commit == nil {
 				task = types.NewRenderStringTask("No commits")

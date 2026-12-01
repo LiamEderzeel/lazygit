@@ -20,9 +20,23 @@ const customGraphTimeout = 5 * time.Second
 // commit in Commit.CustomGraph. If it fails, the commits are left untouched so
 // that the built-in graph is shown.
 func (self *CommitLoader) LoadCustomGraph(commits []*models.Commit) error {
-	err := self.loadCustomGraph(commits)
+	lines, err := self.GetCustomGraph(commits, "")
+	if err != nil {
+		return err
+	}
+	ApplyCustomGraph(commits, lines)
+	return nil
+}
+
+// GetCustomGraph runs git.log.graphCmd and returns the line it prints for each
+// commit that isn't a rebase todo, without touching the commits, so that it can
+// run on a worker while the commits are being displayed. The selected commit's
+// hash is passed in LAZYGIT_SELECTED_COMMIT, for commands that highlight it.
+// It returns nil when no command is configured.
+func (self *CommitLoader) GetCustomGraph(commits []*models.Commit, selectedHash string) ([]string, error) {
+	lines, err := self.runCustomGraphCmd(commits, selectedHash)
 	if err == nil {
-		return nil
+		return lines, nil
 	}
 
 	msg := "git.log.graphCmd failed: " + err.Error()
@@ -30,39 +44,53 @@ func (self *CommitLoader) LoadCustomGraph(commits []*models.Commit) error {
 	self.os.LogCommand(msg, false)
 	// The full message is in the logs; the caller shows this one in a toast
 	firstLine, _, _ := strings.Cut(err.Error(), "\n")
-	return errors.New(firstLine)
+	return nil, errors.New(firstLine)
 }
 
-func (self *CommitLoader) loadCustomGraph(commits []*models.Commit) error {
-	logConfig := self.UserConfig().Git.Log
-	if logConfig.GraphCmd == "" || logConfig.ShowGraph == "never" {
-		return nil
+// ApplyCustomGraph stores the lines that GetCustomGraph returned in the commits.
+func ApplyCustomGraph(commits []*models.Commit, lines []string) {
+	for i, commit := range realCommits(commits) {
+		if i < len(lines) {
+			commit.SetCustomGraph(&lines[i])
+		}
 	}
+}
 
-	// Rebase todo commits don't have a place in the graph
+// Rebase todo commits don't have a place in the graph
+func realCommits(commits []*models.Commit) []*models.Commit {
 	_, firstReal, found := lo.FindIndexOf(commits, func(c *models.Commit) bool { return !c.IsTODO() })
 	if !found {
 		return nil
 	}
-	realCommits := commits[firstReal:]
+	return commits[firstReal:]
+}
+
+func (self *CommitLoader) runCustomGraphCmd(commits []*models.Commit, selectedHash string) ([]string, error) {
+	logConfig := self.UserConfig().Git.Log
+	if logConfig.GraphCmd == "" || logConfig.ShowGraph == "never" {
+		return nil, nil
+	}
+
+	realCommits := realCommits(commits)
+	if len(realCommits) == 0 {
+		return nil, nil
+	}
 
 	cmdObj := self.cmd.NewShell(logConfig.GraphCmd, self.UserConfig().OS.ShellFunctionsFile).
 		SetStdin(customGraphInput(realCommits)).
+		AddEnvVars("LAZYGIT_SELECTED_COMMIT=" + selectedHash).
 		DontLog()
 
 	stdout, stderr, err := runWithTimeout(cmdObj.GetCmd(), customGraphTimeout)
 	if err != nil {
-		return fmt.Errorf("%s", lo.CoalesceOrEmpty(strings.TrimSpace(stderr), err.Error()))
+		return nil, fmt.Errorf("%s", lo.CoalesceOrEmpty(strings.TrimSpace(stderr), err.Error()))
 	}
 
 	lines := utils.SplitLines(stdout)
 	if len(lines) != len(realCommits) {
-		return fmt.Errorf("printed %d lines for %d commits", len(lines), len(realCommits))
+		return nil, fmt.Errorf("printed %d lines for %d commits", len(lines), len(realCommits))
 	}
-	for i, commit := range realCommits {
-		commit.SetCustomGraph(&lines[i])
-	}
-	return nil
+	return lines, nil
 }
 
 // One line per commit: the hash, then the hashes of its parents, then a tab
