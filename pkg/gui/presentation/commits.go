@@ -58,7 +58,15 @@ func GetCommitListDisplayStrings(
 
 	// function expects to be passed the index of the commit in terms of the `commits` slice
 	var getGraphLine func(int) string
-	if showGraph {
+	if showGraph && commits[len(commits)-1].CustomGraph() != nil {
+		getGraphLine = func(idx int) string {
+			if graphLine := commits[idx].CustomGraph(); graphLine != nil {
+				// Like the built-in graph, whose cells each end in a space
+				return *graphLine + " "
+			}
+			return ""
+		}
+	} else if showGraph {
 		if len(commits) > 0 && commits[0].Divergence != models.DivergenceNone {
 			// Showing a divergence log; we know we don't have any rebasing
 			// commits in this case. But we need to render separate graphs for

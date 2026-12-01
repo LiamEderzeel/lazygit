@@ -77,6 +77,10 @@ type rareCommitFields struct {
 	// For a patch that "git am" hasn't applied yet, the file that contains
 	// it; empty for all other commits.
 	patchFile string
+
+	// The graph column rendered by git.log.graphCmd; nil when the command isn't
+	// configured or failed.
+	customGraph *string
 }
 
 type NewCommitOpts struct {
@@ -155,6 +159,13 @@ func (c *Commit) PatchFile() string {
 	return c.rare.patchFile
 }
 
+func (c *Commit) CustomGraph() *string {
+	if c.rare == nil {
+		return nil
+	}
+	return c.rare.customGraph
+}
+
 func (c *Commit) SetTags(tags []string) {
 	c.updateRare(func(rare *rareCommitFields) { rare.tags = tags })
 }
@@ -169,6 +180,10 @@ func (c *Commit) SetFilterPaths(filterPaths []string) {
 
 func (c *Commit) SetActionFlag(actionFlag string) {
 	c.updateRare(func(rare *rareCommitFields) { rare.actionFlag = actionFlag })
+}
+
+func (c *Commit) SetCustomGraph(customGraph *string) {
+	c.updateRare(func(rare *rareCommitFields) { rare.customGraph = customGraph })
 }
 
 // updateRare replaces the rare fields of the commit with a modified copy, so
