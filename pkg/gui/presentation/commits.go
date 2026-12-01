@@ -21,6 +21,13 @@ import (
 	"github.com/stefanhaller/git-todo-parser/todo"
 )
 
+// hasCustomGraph reports whether git.log.graphCmd rendered the graph of these
+// commits. Loading it is all or nothing for the commits that aren't rebase todos,
+// and those come last, so the last commit tells.
+func hasCustomGraph(commits []*models.Commit) bool {
+	return commits[len(commits)-1].CustomGraph() != nil
+}
+
 func GetCommitListDisplayStrings(
 	common *common.Common,
 	commits []*models.Commit,
@@ -58,7 +65,7 @@ func GetCommitListDisplayStrings(
 
 	// function expects to be passed the index of the commit in terms of the `commits` slice
 	var getGraphLine func(int) string
-	if showGraph && commits[len(commits)-1].CustomGraph() != nil {
+	if showGraph && hasCustomGraph(commits) {
 		getGraphLine = func(idx int) string {
 			if graphLine := commits[idx].CustomGraph(); graphLine != nil {
 				// Like the built-in graph, whose cells each end in a space

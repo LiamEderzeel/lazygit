@@ -886,6 +886,7 @@ type TranslationSet struct {
 	ErrRepositoryMovedOrDeleted              string
 	ErrWorktreeMovedOrRemoved                string
 	CantSwitchWhileOperationInProgress       string
+	CustomGraphFailed                        string
 	CommandLog                               string
 	ToggleShowCommandLog                     string
 	SidePanelResizeHint                      string
@@ -2148,6 +2149,7 @@ func EnglishTranslationSet() *TranslationSet {
 		CommandLog:                               "Command log",
 		ErrWorktreeMovedOrRemoved:                "Cannot find worktree. It might have been moved or removed ¯\\_(ツ)_/¯",
 		CantSwitchWhileOperationInProgress:       "Can't switch repositories while an operation is in progress",
+		CustomGraphFailed:                        "git.log.graphCmd failed, showing the built-in graph instead: {{.error}}",
 		ToggleShowCommandLog:                     "Toggle show/hide command log",
 		SidePanelResizeHint:                      "Drag to resize | Double-click to reset",
 		FocusCommandLog:                          "Focus command log",

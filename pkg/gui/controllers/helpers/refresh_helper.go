@@ -929,11 +929,14 @@ func (self *RefreshHelper) refreshCommitsWithLimit(captured capturedCommitState,
 		self.c.Log.Warnf("Failed to find the commits that the bisect hasn't ruled out yet: %v", err)
 	}
 	workingTreeState := env.git.Status.WorkingTreeState()
+	graphErr := env.git.Loaders.CommitLoader.LoadCustomGraph(commits)
 
 	self.onUIThreadUnlessRepoChanged(env, func() {
 		if !self.commitLoads.apply(captured.load) {
 			return
 		}
+
+		self.reportCustomGraphError(graphErr, env.backgroundRoutine)
 
 		var selectionRange *localCommitSelectionRange
 		var jumpToCommitIdx *int
@@ -1187,11 +1190,13 @@ func (self *RefreshHelper) refreshSubCommitsWithLimit(captured capturedSubCommit
 	if err != nil {
 		return err
 	}
+	graphErr := env.git.Loaders.CommitLoader.LoadCustomGraph(commits)
 	self.onUIThreadUnlessRepoChanged(env, func() {
 		if !self.subCommitLoads.apply(captured.load) {
 			return
 		}
 
+		self.reportCustomGraphError(graphErr, env.backgroundRoutine)
 		self.c.Model().SubCommits = commits
 		self.c.Contexts().SubCommits.SetLoadedCommitLimit(limit)
 		self.RefreshAuthors(commits)
@@ -1199,6 +1204,16 @@ func (self *RefreshHelper) refreshSubCommitsWithLimit(captured capturedSubCommit
 
 	self.refreshView(self.c.Contexts().SubCommits, env)
 	return nil
+}
+
+// reportCustomGraphError toasts a failure of git.log.graphCmd. Background
+// refreshes stay quiet; the failure is in the command log.
+func (self *RefreshHelper) reportCustomGraphError(err error, backgroundRoutine bool) {
+	if err == nil || backgroundRoutine {
+		return
+	}
+	self.c.ErrorToast(utils.ResolvePlaceholderString(
+		self.c.Tr.CustomGraphFailed, map[string]string{"error": err.Error()}))
 }
 
 func (self *RefreshHelper) RefreshAuthors(commits []*models.Commit) {

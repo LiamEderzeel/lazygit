@@ -3,6 +3,7 @@ package helpers
 import (
 	"github.com/jesseduffield/lazygit/pkg/commands/git_commands"
 	"github.com/jesseduffield/lazygit/pkg/commands/models"
+	"github.com/jesseduffield/lazygit/pkg/gocui"
 	"github.com/jesseduffield/lazygit/pkg/gui/types"
 	"github.com/jesseduffield/lazygit/pkg/utils"
 )
@@ -32,26 +33,51 @@ type ViewSubCommitsOpts struct {
 }
 
 func (self *SubCommitsHelper) ViewSubCommits(opts ViewSubCommitsOpts) error {
-	commits, err := self.c.Git().Loaders.CommitLoader.GetCommits(
-		git_commands.GetCommitsOptions{
-			Limit:                   commitLimit,
-			FilterPath:              self.c.Modes().Filtering.GetPath(),
-			FilterAuthor:            self.c.Modes().Filtering.GetAuthor(),
-			IncludeRebaseCommits:    false,
-			RefName:                 opts.Ref.FullRefName(),
-			RefForPushedStatus:      opts.Ref,
-			RefToShowDivergenceFrom: opts.RefToShowDivergenceFrom,
-			MainBranches:            self.c.Model().MainBranches,
-			HashPool:                self.c.Model().HashPool,
-		},
-	)
-	if err != nil {
-		return err
+	getCommitsOpts := git_commands.GetCommitsOptions{
+		Limit:                   commitLimit,
+		FilterPath:              self.c.Modes().Filtering.GetPath(),
+		FilterAuthor:            self.c.Modes().Filtering.GetAuthor(),
+		IncludeRebaseCommits:    false,
+		RefName:                 opts.Ref.FullRefName(),
+		RefForPushedStatus:      opts.Ref,
+		RefToShowDivergenceFrom: opts.RefToShowDivergenceFrom,
+		MainBranches:            self.c.Model().MainBranches,
+		HashPool:                self.c.Model().HashPool,
 	}
 
+	if self.c.UserConfig().Git.Log.GraphCmd == "" {
+		commits, err := self.c.Git().Loaders.CommitLoader.GetCommits(getCommitsOpts)
+		if err != nil {
+			return err
+		}
+		return self.showSubCommits(opts, commits)
+	}
+
+	// git.log.graphCmd is user-provided and can be slow, so don't load on the UI thread
+	return self.c.WithWaitingStatus(self.c.Tr.LoadingCommits, func(gocui.Task) error {
+		commits, err := self.c.Git().Loaders.CommitLoader.GetCommits(getCommitsOpts)
+		if err != nil {
+			return err
+		}
+		graphErr := self.c.Git().Loaders.CommitLoader.LoadCustomGraph(commits)
+
+		self.c.OnUIThread(func() error {
+			self.refreshHelper.reportCustomGraphError(graphErr, false)
+			// The user may have moved on while we were loading
+			if self.c.Context().Current() != opts.Context {
+				return nil
+			}
+			return self.showSubCommits(opts, commits)
+		})
+		return nil
+	})
+}
+
+func (self *SubCommitsHelper) showSubCommits(opts ViewSubCommitsOpts, commits []*models.Commit) error {
 	// The refreshes that are still running load the commits of the ref that
 	// the panel showed before
 	self.refreshHelper.subCommitLoads.dropStartedLoads()
+
 	self.c.Model().SubCommits = commits
 	self.refreshHelper.RefreshAuthors(commits)
 
